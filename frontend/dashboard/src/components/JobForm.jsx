@@ -1,43 +1,35 @@
 import { useEffect, useState } from 'react';
 import { Modal } from './ConfirmDialog';
 
-const EMPTY = {
-  title: '',
-  description: '',
-  required_skills: '',
-  preferred_skills: '',
-  min_experience_years: '',
-  required_education: '',
-  department: '',
-  location: ''
-};
+// Job creation matches the real backend contract exactly:
+// POST /api/jobs accepts only { title, text }. Required skills, preferred
+// skills, minimum experience and education are parsed server-side from the
+// description text (backend/app/parsing/jobs.py) — the UI never invents them.
+const EMPTY = { title: '', text: '' };
 
-function toFormState(job) {
-  if (!job) return { ...EMPTY };
-  return {
-    title: job.title || '',
-    description: job.description || '',
-    required_skills: (job.required_skills || []).join(', '),
-    preferred_skills: (job.preferred_skills || []).join(', '),
-    min_experience_years: job.min_experience_years ?? '',
-    required_education: job.required_education || '',
-    department: job.department || '',
-    location: job.location || ''
-  };
-}
+const PLACEHOLDER_TEXT = `About the role
+…
 
-export default function JobForm({ job, onSubmit, onCancel, busy }) {
-  const [form, setForm] = useState(() => toFormState(job));
+Required Skills:
+Python, SQL, Docker
+
+Preferred Skills:
+Kubernetes, AWS
+
+Experience:
+4+ years
+
+Education:
+B.Tech or equivalent`;
+
+export default function JobForm({ onSubmit, onCancel, busy }) {
+  const [form, setForm] = useState(EMPTY);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    setForm(toFormState(job));
+    setForm(EMPTY);
     setError(null);
-  }, [job]);
-
-  function update(field) {
-    return (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
-  }
+  }, []);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -45,12 +37,13 @@ export default function JobForm({ job, onSubmit, onCancel, busy }) {
       setError('A job title is required.');
       return;
     }
-    if (!form.required_skills.trim()) {
-      setError('List at least one required skill.');
+    if (!form.text.trim()) {
+      setError('A job description is required — the backend parses requirements from it.');
       return;
     }
     try {
-      await onSubmit(form);
+      await onSubmit({ title: form.title, text: form.text });
+      setForm(EMPTY);
     } catch (submissionError) {
       setError(submissionError?.message || 'Could not save the job.');
     }
@@ -58,50 +51,34 @@ export default function JobForm({ job, onSubmit, onCancel, busy }) {
 
   return (
     <Modal
-      title={job ? 'Edit job' : 'Add new job'}
-      description="Jobs created here are stored locally in this browser during mock-mode development."
+      title="Add new job"
+      description="The backend parses required/preferred skills, minimum experience and education from the description text you paste below."
       onClose={onCancel}
     >
       <form className="modal-form" onSubmit={handleSubmit}>
         <div className="field">
           <label htmlFor="job-title">Job title *</label>
-          <input id="job-title" className="input" value={form.title} onChange={update('title')} placeholder="e.g. Backend Engineer — Python" />
+          <input
+            id="job-title"
+            className="input"
+            value={form.title}
+            onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
+            placeholder="e.g. Senior Backend Engineer — Python"
+          />
         </div>
         <div className="field">
-          <label htmlFor="job-description">Job description</label>
-          <textarea id="job-description" className="textarea" value={form.description} onChange={update('description')} placeholder="Describe the role, the team and the day-to-day work." />
-        </div>
-        <div className="grid grid-half">
-          <div className="field">
-            <label htmlFor="job-required">Required skills *</label>
-            <input id="job-required" className="input" value={form.required_skills} onChange={update('required_skills')} placeholder="Python, SQL, REST APIs" />
-            <span className="hint">Comma-separated.</span>
-          </div>
-          <div className="field">
-            <label htmlFor="job-preferred">Preferred skills</label>
-            <input id="job-preferred" className="input" value={form.preferred_skills} onChange={update('preferred_skills')} placeholder="Kubernetes, AWS" />
-            <span className="hint">Comma-separated.</span>
-          </div>
-        </div>
-        <div className="grid grid-half">
-          <div className="field">
-            <label htmlFor="job-exp">Minimum experience (years)</label>
-            <input id="job-exp" className="input" type="number" min="0" value={form.min_experience_years} onChange={update('min_experience_years')} placeholder="3" />
-          </div>
-          <div className="field">
-            <label htmlFor="job-edu">Required education</label>
-            <input id="job-edu" className="input" value={form.required_education} onChange={update('required_education')} placeholder="B.Tech / B.E. or equivalent" />
-          </div>
-        </div>
-        <div className="grid grid-half">
-          <div className="field">
-            <label htmlFor="job-dept">Department</label>
-            <input id="job-dept" className="input" value={form.department} onChange={update('department')} placeholder="Engineering" />
-          </div>
-          <div className="field">
-            <label htmlFor="job-loc">Location</label>
-            <input id="job-loc" className="input" value={form.location} onChange={update('location')} placeholder="Pune (Hybrid)" />
-          </div>
+          <label htmlFor="job-text">Job description *</label>
+          <textarea
+            id="job-text"
+            className="textarea"
+            style={{ minHeight: 200 }}
+            value={form.text}
+            onChange={(event) => setForm((current) => ({ ...current, text: event.target.value }))}
+            placeholder={PLACEHOLDER_TEXT}
+          />
+          <span className="hint">
+            Use headings like “Required Skills:”, “Preferred Skills:”, “Experience:” and “Education:” so the parser detects each section.
+          </span>
         </div>
         {error && <span className="chip danger">{error}</span>}
         <div className="modal-actions">
@@ -109,7 +86,7 @@ export default function JobForm({ job, onSubmit, onCancel, busy }) {
             Cancel
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : job ? 'Save changes' : 'Save job'}
+            {busy ? 'Saving…' : 'Create job'}
           </button>
         </div>
       </form>

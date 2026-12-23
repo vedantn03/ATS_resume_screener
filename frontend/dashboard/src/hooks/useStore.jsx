@@ -1,10 +1,10 @@
-// Application store: loads jobs/candidates/results through the api service,
-// caches per-job results, and persists recruiter selections (job selection and
-// comparison basket) across reloads. In mock mode the api service itself
-// persists recruiter actions and created jobs in localStorage.
+// Application store. Loads jobs/candidates/results strictly from the backend
+// API service, caches per-job results, and keeps recruiter selections (job +
+// comparison basket) in sessionStorage. No mock data and no offline fallback:
+// backend failures surface as retryable error states in the UI.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import api, { clearMockPersistence, isMockMode } from '../services/api';
+import api, { capabilities } from '../services/api';
 import { useToast } from '../components/Toast';
 
 const SELECTED_JOB_KEY = 'ats_selected_job_v1';
@@ -97,67 +97,37 @@ export function StoreProvider({ children }) {
     async (payload) => {
       const job = await api.createJob(payload);
       await loadJobs();
-      toast.success(`Job "${job.title}" created.`);
+      toast.success(`Job "${job.title}" created and parsed by the backend.`);
       return job;
     },
     [loadJobs, toast]
   );
 
-  const updateJob = useCallback(
-    async (jobId, payload) => {
-      const job = await api.updateJob(jobId, payload);
-      await loadJobs();
-      toast.success(`Job "${job?.title || jobId}" updated.`);
-      return job;
-    },
-    [loadJobs, toast]
-  );
+  // Job update/delete intentionally absent — no backend routes exist yet.
+  // The Jobs screen communicates this instead of offering dead controls.
 
-  const deleteJob = useCallback(
-    async (jobId) => {
-      await api.deleteJob(jobId);
-      setResultsCache((cache) => {
-        const next = { ...cache };
-        delete next[jobId];
-        return next;
-      });
-      setCompareIds((ids) => ids.filter((id) => id !== jobId));
-      await loadJobs();
-      setSelectedJobId((current) => (current === jobId ? null : current));
-      toast.info('Job deleted.');
-    },
-    [loadJobs, toast]
-  );
-
-  const loadResults = useCallback(
-    async (jobId, { force = false } = {}) => {
-      if (!jobId) return;
-      setResultsCache((cache) => {
-        const existing = cache[jobId];
-        if (existing?.loading) return cache;
-        if (existing?.data && !force) return cache;
-        return { ...cache, [jobId]: { loading: true, error: null, data: existing?.data || [] } };
-      });
-      try {
-        const data = await api.getResults(jobId);
-        setResultsCache((cache) => ({ ...cache, [jobId]: { loading: false, error: null, data } }));
-      } catch (error) {
-        setResultsCache((cache) => ({
-          ...cache,
-          [jobId]: { loading: false, error: error?.message || 'Failed to load results.', data: [] }
-        }));
-      }
-    },
-    []
-  );
+  const loadResults = useCallback(async (jobId, { force = false } = {}) => {
+    if (!jobId) return;
+    setResultsCache((cache) => {
+      const existing = cache[jobId];
+      if (existing?.loading) return cache;
+      if (existing?.data?.length && !force) return cache;
+      return { ...cache, [jobId]: { loading: true, error: null, data: existing?.data || [] } };
+    });
+    try {
+      const data = await api.getResults(jobId);
+      setResultsCache((cache) => ({ ...cache, [jobId]: { loading: false, error: null, data } }));
+    } catch (error) {
+      setResultsCache((cache) => ({
+        ...cache,
+        [jobId]: { loading: false, error: error?.message || 'Failed to load results.', data: [] }
+      }));
+    }
+  }, []);
 
   const ensureResults = useCallback(
     (jobId) => {
       if (!jobId) return;
-      setResultsCache((cache) => {
-        if (cache[jobId]) return cache;
-        return cache;
-      });
       loadResults(jobId);
     },
     [loadResults]
@@ -167,30 +137,32 @@ export function StoreProvider({ children }) {
     async (jobId) => {
       setMatchingJobId(jobId);
       try {
-        const summary = await api.runMatch(jobId);
-        await loadResults(jobId, { force: true });
-        toast.success(`Simulated matching complete — ${summary?.result_count ?? 0} candidate records loaded (mock data).`);
-        return summary;
+        const results = await api.runMatch(jobId);
+        setResultsCache((cache) => ({
+          ...cache,
+          [jobId]: { loading: false, error: null, data: results }
+        }));
+        setSelectedJobId(jobId);
+        toast.success(`Matching complete — ${results.length} ranked candidate record(s) stored for this job.`);
+        return results;
       } catch (error) {
-        toast.error(error?.message || 'Simulated matching failed.');
+        toast.error(error?.message || 'Matching run failed.');
         throw error;
       } finally {
         setMatchingJobId(null);
       }
     },
-    [loadResults, toast]
+    [toast]
   );
 
   const setCandidateStatus = useCallback(
     async (jobId, candidateId, status) => {
       try {
-        await api.patchResult(jobId, candidateId, { status });
+        const updated = await api.patchResult(jobId, candidateId, { status });
         setResultsCache((cache) => {
           const entry = cache[jobId];
           if (!entry?.data) return cache;
-          const data = entry.data.map((row) =>
-            row.candidate_id === candidateId ? { ...row, status } : row
-          );
+          const data = entry.data.map((row) => (row.candidate_id === candidateId ? updated : row));
           return { ...cache, [jobId]: { ...entry, data } };
         });
         toast.success(`Candidate status updated to "${status}".`);
@@ -226,13 +198,16 @@ export function StoreProvider({ children }) {
 
   const clearCompare = useCallback(() => setCompareIds([]), []);
 
-  const resetMockData = useCallback(async () => {
-    clearMockPersistence();
-    setResultsCache({});
-    setCompareIds([]);
+  const retryAll = useCallback(async () => {
     await Promise.all([loadJobs(), loadCandidates()]);
-    toast.info('Mock workspace reset — seeded fixtures restored.');
-  }, [loadJobs, loadCandidates, toast]);
+    setResultsCache((cache) => {
+      const refreshed = {};
+      Object.keys(cache).forEach((jobId) => {
+        refreshed[jobId] = { loading: false, error: null, data: [] };
+      });
+      return refreshed;
+    });
+  }, [loadJobs, loadCandidates]);
 
   const candidateById = useCallback(
     (candidateId) => candidates.find((candidate) => candidate.candidate_id === candidateId) || null,
@@ -257,8 +232,6 @@ export function StoreProvider({ children }) {
       loadResults,
       ensureResults,
       createJob,
-      updateJob,
-      deleteJob,
       runMatch,
       matchingJobId,
       setCandidateStatus,
@@ -268,14 +241,14 @@ export function StoreProvider({ children }) {
       toggleCompare,
       removeFromCompare,
       clearCompare,
-      resetMockData,
-      isMock: isMockMode()
+      retryAll,
+      capabilities
     }),
     [
       jobs, jobsLoading, jobsError, candidates, candidatesLoading, candidatesError,
       candidateById, jobById, resultsCache, loadResults, ensureResults, createJob,
-      updateJob, deleteJob, runMatch, matchingJobId, setCandidateStatus, selectedJobId,
-      selectJob, compareIds, toggleCompare, removeFromCompare, clearCompare, resetMockData
+      runMatch, matchingJobId, setCandidateStatus, selectedJobId, selectJob,
+      compareIds, toggleCompare, removeFromCompare, clearCompare, retryAll
     ]
   );
 

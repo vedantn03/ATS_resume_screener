@@ -1,31 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus,
-  Pencil,
-  Trash2,
   Play,
   ChevronDown,
   ChevronUp,
   Loader2,
   Building2,
   GraduationCap,
-  MapPin
+  Briefcase,
+  Info
 } from 'lucide-react';
 import { useStore } from '../hooks/useStore.jsx';
 import JobForm from '../components/JobForm.jsx';
-import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import EmptyState from '../components/EmptyState.jsx';
+import { formatJobExperience } from '../utils/scoreUtils';
 
-function formatDate(iso) {
-  try {
-    return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-  } catch {
-    return '—';
-  }
-}
-
+// Real backend fields (ParsedJob v0.1): job_id, title, required_skills,
+// preferred_skills, min_experience_months, education (list), raw_text.
+// There is no job edit/delete endpoint, so those actions are reported as
+// unsupported instead of being faked client-side.
 export default function Jobs() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -37,18 +32,14 @@ export default function Jobs() {
     resultsCache,
     matchingJobId,
     createJob,
-    updateJob,
-    deleteJob,
     runMatch,
     selectedJobId,
-    selectJob
+    selectJob,
+    capabilities
   } = useStore();
 
   const [formOpen, setFormOpen] = useState(false);
-  const [editingJob, setEditingJob] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [deletingJobId, setDeletingJobId] = useState(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
   const [expandedJobId, setExpandedJobId] = useState(null);
 
   useEffect(() => {
@@ -58,16 +49,6 @@ export default function Jobs() {
     }
   }, [searchParams, navigate]);
 
-  const jobRows = useMemo(
-    () =>
-      jobs.map((job) => ({
-        job,
-        resultCount: (resultsCache[job.job_id]?.data || []).length,
-        matched: Boolean(resultsCache[job.job_id])
-      })),
-    [jobs, resultsCache]
-  );
-
   async function handleCreate(payload) {
     setSaving(true);
     try {
@@ -75,27 +56,6 @@ export default function Jobs() {
       setFormOpen(false);
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleUpdate(payload) {
-    setSaving(true);
-    try {
-      await updateJob(editingJob.job_id, payload);
-      setFormOpen(false);
-      setEditingJob(null);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleDelete() {
-    setDeleteBusy(true);
-    try {
-      await deleteJob(deletingJobId);
-      setDeletingJobId(null);
-    } finally {
-      setDeleteBusy(false);
     }
   }
 
@@ -123,7 +83,7 @@ export default function Jobs() {
           <EmptyState
             icon="error"
             title="Jobs could not be loaded"
-            description={jobsError}
+            description={`${jobsError} Jobs are read live from the backend — nothing is cached or substituted.`}
             actions={[{ label: 'Retry', variant: 'primary', onClick: reloadJobs }]}
           />
         </div>
@@ -136,36 +96,50 @@ export default function Jobs() {
       <div className="page-head">
         <div>
           <h1>Jobs</h1>
-          <p>Manage postings and trigger simulated matching runs against the mock candidate pool.</p>
+          <p>Job postings stored in the shared database, with requirements parsed by the backend job parser.</p>
         </div>
         <div className="page-actions">
-          <button type="button" className="btn btn-primary" onClick={() => { setEditingJob(null); setFormOpen(true); }}>
+          <button type="button" className="btn btn-primary" onClick={() => setFormOpen(true)}>
             <Plus size={15} /> Add new job
           </button>
         </div>
       </div>
 
-      {jobRows.length === 0 ? (
+      {(!capabilities.jobUpdate || !capabilities.jobDelete) && (
+        <div className="card" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 16px' }}>
+          <Info size={16} color="var(--accent-strong)" style={{ flexShrink: 0, marginTop: 2 }} />
+          <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+            Editing and deleting jobs is not available yet — the backend exposes job create/list/get only.
+            Once a job update or delete route is added, the dashboard will use it.
+          </span>
+        </div>
+      )}
+
+      {jobs.length === 0 ? (
         <div className="card">
           <EmptyState
-            title="No jobs yet"
-            description="Create a job posting with required skills to begin screening the mock candidate pool."
+            title="No jobs are stored in the database"
+            description="Create a job posting below. The backend parses required skills, preferred skills, minimum experience and education from the description text."
             actions={[{ label: 'Create your first job', variant: 'primary', onClick: () => setFormOpen(true) }]}
           />
         </div>
       ) : (
         <div className="grid grid-3">
-          {jobRows.map(({ job, resultCount, matched }) => {
+          {jobs.map((job) => {
             const isMatching = matchingJobId === job.job_id;
             const expanded = expandedJobId === job.job_id;
+            const resultCount = (resultsCache[job.job_id]?.data || []).length;
+            const hasResults = Boolean(resultsCache[job.job_id]);
             return (
               <div className="card" key={job.job_id} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div>
                   <div className="card-title">{job.title}</div>
                   <div className="card-subtitle" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
-                    <span className="chip"><Building2 size={12} /> {job.department}</span>
-                    <span className="chip"><MapPin size={12} /> {job.location}</span>
-                    <span className="chip">{job.min_experience_years}+ yrs</span>
+                    <span className="chip"><Briefcase size={12} /> {formatJobExperience(job.min_experience_months)} minimum</span>
+                    {(job.education || []).length > 0 && (
+                      <span className="chip"><GraduationCap size={12} /> {(job.education || []).join(', ')}</span>
+                    )}
+                    <span className="chip"><Building2 size={12} /> {job.job_id}</span>
                   </div>
                 </div>
 
@@ -174,11 +148,11 @@ export default function Jobs() {
                     <span className="chip accent" key={skill}>{skill}</span>
                   ))}
                   {(job.required_skills || []).length > 4 && <span className="chip">+{(job.required_skills.length - 4)} more</span>}
+                  {(job.required_skills || []).length === 0 && <span className="chip">No required skills parsed</span>}
                 </div>
 
                 <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  Created {formatDate(job.created_at)} ·{' '}
-                  {matched ? `${resultCount} candidate records loaded` : 'No results loaded yet'}
+                  {hasResults ? `${resultCount} ranked result record(s) stored` : 'No matching results stored yet'}
                 </div>
 
                 <div className="toolbar">
@@ -189,13 +163,13 @@ export default function Jobs() {
                     disabled={isMatching}
                   >
                     {isMatching ? <Loader2 size={13} className="spin" /> : <Play size={13} />}
-                    {isMatching ? 'Running…' : matched ? 'Run matching again' : 'Run matching'}
+                    {isMatching ? 'Running…' : hasResults ? 'Run matching again' : 'Run matching'}
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={() => { selectJob(job.job_id); navigate('/candidates'); }}
-                    disabled={!matched}
+                    disabled={!hasResults}
                   >
                     View rankings
                   </button>
@@ -207,29 +181,28 @@ export default function Jobs() {
                   >
                     {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />} Details
                   </button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setEditingJob(job); setFormOpen(true); }}>
-                    <Pencil size={13} /> Edit
-                  </button>
-                  <button type="button" className="btn btn-ghost-danger btn-sm" onClick={() => setDeletingJobId(job.job_id)}>
-                    <Trash2 size={13} /> Delete
-                  </button>
                 </div>
 
                 {expanded && (
                   <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12, fontSize: 12.5, color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <p style={{ margin: 0 }}>{job.description}</p>
                     <div>
                       <strong style={{ display: 'block', marginBottom: 4 }}>Preferred skills</strong>
                       <div className="skills-row">
                         {(job.preferred_skills || []).map((skill) => <span className="chip" key={skill}>{skill}</span>)}
-                        {(job.preferred_skills || []).length === 0 && <span className="chip">None listed</span>}
+                        {(job.preferred_skills || []).length === 0 && <span className="chip">None parsed</span>}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <GraduationCap size={14} /> {job.required_education}
+                    <div>
+                      <strong style={{ display: 'block', marginBottom: 4 }}>Required skills (all)</strong>
+                      <div className="skills-row">
+                        {(job.required_skills || []).map((skill) => <span className="chip accent" key={skill}>{skill}</span>)}
+                      </div>
+                    </div>
+                    <div>
+                      <strong style={{ display: 'block', marginBottom: 4 }}>Job description stored by the backend</strong>
+                      <p style={{ margin: 0, whiteSpace: 'pre-wrap', maxHeight: 220, overflowY: 'auto' }}>{job.raw_text}</p>
                     </div>
                     {selectedJobId === job.job_id && <span className="chip success">Currently selected for rankings</span>}
-                    <span className="mock-pill">Matching output for this job is simulated mock data</span>
                   </div>
                 )}
               </div>
@@ -239,23 +212,7 @@ export default function Jobs() {
       )}
 
       {formOpen && (
-        <JobForm
-          job={editingJob}
-          busy={saving}
-          onCancel={() => { setFormOpen(false); setEditingJob(null); }}
-          onSubmit={editingJob ? handleUpdate : handleCreate}
-        />
-      )}
-
-      {deletingJobId && (
-        <ConfirmDialog
-          title="Delete this job?"
-          description="The job posting and its locally stored mock results will be removed. This cannot be undone."
-          confirmLabel="Delete job"
-          busy={deleteBusy}
-          onConfirm={handleDelete}
-          onCancel={() => setDeletingJobId(null)}
-        />
+        <JobForm busy={saving} onCancel={() => setFormOpen(false)} onSubmit={handleCreate} />
       )}
     </main>
   );

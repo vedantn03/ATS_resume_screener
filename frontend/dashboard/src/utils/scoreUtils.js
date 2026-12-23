@@ -63,26 +63,41 @@ export function bucketScores(results) {
 }
 
 // Evaluation warnings shown on the candidate details page.
-// Warnings come from the supplied record; null component scores and evidence
-// gaps are surfaced as explicit notes, never silently ignored.
-export function deriveWarnings(result) {
-  const warnings = Array.isArray(result?.warnings) ? [...result.warnings] : [];
+// Sources: candidate.warnings from the parsing pipeline, result-level notes,
+// null component scores and evidence gaps — all surfaced explicitly, never
+// silently ignored and never fabricated.
+export function deriveWarnings(result, candidateWarnings = []) {
+  const warnings = [...(candidateWarnings || [])];
   if (result?.scores) {
     for (const component of SCORE_COMPONENTS) {
       if (!hasScore(result.scores[component])) {
-        warnings.push(`${COMPONENT_LABELS[component]} score is unavailable for this candidate.`);
+        warnings.push(`${COMPONENT_LABELS[component]} score was not produced for this match — displayed as N/A.`);
       }
     }
   }
-  const missingEvidence = (result?.evidence || []).filter((entry) => !entry.resume_text);
-  if (missingEvidence.length > 0) {
-    warnings.push(
-      `Evidence unavailable for ${missingEvidence.length} requirement${missingEvidence.length > 1 ? 's' : ''}: ${missingEvidence
-        .map((entry) => entry.requirement)
-        .join(', ')}.`
-    );
+  const evidence = Array.isArray(result?.evidence) ? result.evidence : [];
+  if (evidence.length === 0) {
+    warnings.push('No evidence records were returned with this match result.');
   }
   return Array.from(new Set(warnings));
+}
+
+// Null-safe formatting of total experience months from the backend.
+export function formatExperienceMonths(months) {
+  if (months === null || months === undefined) return 'N/A';
+  const total = Number(months);
+  if (!Number.isFinite(total)) return 'N/A';
+  const years = Math.floor(total / 12);
+  const rest = total % 12;
+  if (years === 0) return `${rest} month(s)`;
+  if (rest === 0) return `${years} year(s)`;
+  return `${years} yr ${rest} mo`;
+}
+
+// Null-safe formatting of the backend's min_experience_months job field.
+export function formatJobExperience(months) {
+  if (months === null || months === undefined) return 'Not specified';
+  return formatExperienceMonths(months);
 }
 
 // Comparison helpers: identify strongest/weakest areas from supplied data only.

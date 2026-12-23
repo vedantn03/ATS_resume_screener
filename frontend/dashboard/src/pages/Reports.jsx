@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Printer, RotateCcw, FileSpreadsheet, FileText } from 'lucide-react';
+import { Download, Printer, FileSpreadsheet, FileText } from 'lucide-react';
 import { useStore } from '../hooks/useStore.jsx';
 import { useToast } from '../components/Toast.jsx';
 import LoadingState from '../components/LoadingState.jsx';
@@ -7,16 +7,15 @@ import EmptyState from '../components/EmptyState.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { ScorePill } from '../components/ScoreIndicator.jsx';
 import { downloadCsv, timestampSlug } from '../utils/csv.js';
-import { COMPONENT_LABELS, SCORE_COMPONENTS } from '../utils/scoreUtils';
+import {
+  COMPONENT_LABELS,
+  SCORE_COMPONENTS,
+  formatExperienceMonths,
+  formatJobExperience
+} from '../utils/scoreUtils';
 
-function formatWhen(iso) {
-  try {
-    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  } catch {
-    return '';
-  }
-}
-
+// Reports export and print only stored backend records. Unavailable scores are
+// exported as N/A — never zero — and no row is ever synthesised locally.
 export default function Reports() {
   const {
     jobs,
@@ -25,12 +24,12 @@ export default function Reports() {
     reloadJobs,
     candidates,
     candidatesLoading,
+    candidatesError,
     resultsCache,
     ensureResults,
     selectedJobId,
     selectJob,
-    resetMockData,
-    isMock
+    retryAll
   } = useStore();
   const toast = useToast();
 
@@ -43,7 +42,6 @@ export default function Reports() {
     if (activeJobId) ensureResults(activeJobId);
   }, [activeJobId, ensureResults]);
 
-  // Trigger the browser print dialog only after the printable markup exists.
   useEffect(() => {
     if (!printPayload) return undefined;
     const timer = setTimeout(() => window.print(), 80);
@@ -59,22 +57,14 @@ export default function Reports() {
         const candidate = candidates.find((c) => c.candidate_id === result.candidate_id);
         return {
           ...result,
-          name: candidate?.name || 'Unknown candidate',
-          email: candidate?.email || '',
-          experience_years: candidate?.experience_years ?? '',
-          education: candidate?.education || ''
+          name: candidate?.contact?.name || `Candidate ${result.candidate_id}`,
+          email: candidate?.contact?.email || '',
+          total_experience_months: candidate?.total_experience_months ?? null,
+          education_entries: candidate?.education || []
         };
       }),
     [entry, candidates]
   );
-
-  function guardExport(count, label) {
-    if (count === 0) {
-      toast.info(`Nothing to export — no ${label} records are loaded for this job.`);
-      return false;
-    }
-    return true;
-  }
 
   function exportRankings() {
     const headers = {
@@ -83,21 +73,24 @@ export default function Reports() {
       email: 'Email',
       overall_score: 'Overall score',
       status: 'Status',
+      source: 'Matcher source',
       candidate_id: 'Candidate ID',
       job_id: 'Job ID'
     };
     const payload = rows.map((row) => ({
-      rank: row.rank,
+      rank: row.rank ?? 'N/A',
       name: row.name,
       email: row.email,
       overall_score: row.overall_score ?? 'N/A',
       status: row.status,
+      source: row.is_mock ? 'mock matcher (backend flag)' : 'real matcher',
       candidate_id: row.candidate_id,
       job_id: row.job_id
     }));
     try {
       const count = downloadCsv(`rankings_${activeJobId}_${timestampSlug()}`, headers, payload);
-      if (guardExport(count, 'ranking')) toast.success(`Rankings CSV downloaded (${count} rows).`);
+      if (count > 0) toast.success(`Rankings CSV downloaded (${count} rows of stored results).`);
+      else toast.info('Nothing to export — no stored results for this job.');
     } catch {
       toast.error('Rankings export failed — please retry.');
     }
@@ -117,7 +110,7 @@ export default function Reports() {
       status: 'Recruiter status'
     };
     const payload = rows.map((row) => ({
-      rank: row.rank,
+      rank: row.rank ?? 'N/A',
       name: row.name,
       overall_score: row.overall_score ?? 'N/A',
       skill_score: row.scores?.skill ?? 'N/A',
@@ -130,7 +123,8 @@ export default function Reports() {
     }));
     try {
       const count = downloadCsv(`score_breakdown_${activeJobId}_${timestampSlug()}`, headers, payload);
-      if (guardExport(count, 'score breakdown')) toast.success(`Score breakdown CSV downloaded (${count} rows).`);
+      if (count > 0) toast.success(`Score breakdown CSV downloaded (${count} rows of stored results).`);
+      else toast.info('Nothing to export — no stored results for this job.');
     } catch {
       toast.error('Score breakdown export failed — please retry.');
     }
@@ -138,7 +132,7 @@ export default function Reports() {
 
   function printJobReport() {
     if (rows.length === 0) {
-      toast.info('Nothing to print — no results are loaded for this job.');
+      toast.info('Nothing to print — no stored results for this job.');
       return;
     }
     setPrintPayload({ type: 'job', job, rows });
@@ -162,15 +156,17 @@ export default function Reports() {
     );
   }
 
-  if (jobsError) {
+  const connectionError = jobsError || candidatesError;
+
+  if (connectionError) {
     return (
       <main className="page">
         <div className="card">
           <EmptyState
             icon="error"
             title="Report data could not be loaded"
-            description={jobsError}
-            actions={[{ label: 'Retry', variant: 'primary', onClick: reloadJobs }]}
+            description={`${connectionError} Reports export stored database records only — nothing is substituted.`}
+            actions={[{ label: 'Retry', variant: 'primary', onClick: retryAll }]}
           />
         </div>
       </main>
@@ -182,13 +178,8 @@ export default function Reports() {
       <div className="page-head">
         <div>
           <h1>Reports</h1>
-          <p>Export supplied match results as real CSV files or printable recruiter reports.</p>
+          <p>Export the stored match results for a job as CSV files or printable recruiter reports.</p>
         </div>
-        {isMock && (
-          <button type="button" className="btn btn-secondary" onClick={resetMockData}>
-            <RotateCcw size={15} /> Reset mock workspace
-          </button>
-        )}
       </div>
 
       <div className="card">
@@ -199,7 +190,7 @@ export default function Reports() {
               <option key={item.job_id} value={item.job_id}>{item.title}</option>
             ))}
           </select>
-          <span className="chip accent">{rows.length} result records</span>
+          <span className="chip accent">{rows.length} stored result record(s)</span>
           {entry?.error && <span className="chip danger">Results error: {entry.error}</span>}
         </div>
 
@@ -211,7 +202,7 @@ export default function Reports() {
             <FileSpreadsheet size={15} /> Export score breakdown CSV
           </button>
           <button type="button" className="btn btn-secondary" onClick={printJobReport} disabled={rows.length === 0}>
-            <Printer size={15} /> Print job-wise candidate report
+            <Printer size={15} /> Print job-wise ranking report
           </button>
           <select
             className="select"
@@ -223,7 +214,7 @@ export default function Reports() {
             <option value="">Select candidate to print…</option>
             {rows.map((row) => (
               <option key={row.candidate_id} value={row.candidate_id}>
-                #{row.rank} — {row.name}
+                {row.rank ? `#${row.rank}` : '—'} — {row.name}
               </option>
             ))}
           </select>
@@ -233,12 +224,20 @@ export default function Reports() {
         </div>
       </div>
 
-      {rows.length === 0 ? (
+      {jobs.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            title="No jobs are stored in the database"
+            description="Create a job and run matching to generate reportable candidate records."
+          />
+        </div>
+      ) : rows.length === 0 ? (
         <div className="card">
           <EmptyState
             icon="candidate"
-            title="No results to report yet"
-            description="Run matching for the selected job to generate reportable candidate records."
+            title="No stored results to report yet"
+            description={entry?.error ? `Results could not be loaded: ${entry.error}` : 'Run matching for the selected job to generate and persist its rankings.'}
+            actions={[{ label: 'Retry loading results', onClick: () => ensureResults(activeJobId) }]}
           />
         </div>
       ) : (
@@ -246,7 +245,7 @@ export default function Reports() {
           <div className="card-header">
             <div>
               <div className="card-title">Report preview — {job ? job.title : activeJobId}</div>
-              <div className="card-subtitle">Same records the exports and printouts contain; unavailable scores show as N/A</div>
+              <div className="card-subtitle">Exactly the stored records the exports and printouts contain; unavailable scores show as N/A</div>
             </div>
           </div>
           <div className="table-wrap">
@@ -267,10 +266,10 @@ export default function Reports() {
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.candidate_id}>
-                    <td className="rank-cell">#{row.rank}</td>
+                    <td className="rank-cell">{row.rank ? `#${row.rank}` : '—'}</td>
                     <td className="candidate-cell">
                       <strong>{row.name}</strong>
-                      <span>{row.email}</span>
+                      <span>{row.email || 'Email not on record'}</span>
                     </td>
                     <td><ScorePill value={row.overall_score} /></td>
                     <td><ScorePill value={row.scores?.skill} /></td>
@@ -293,13 +292,14 @@ export default function Reports() {
         <div className="print-area">
           <h1>Candidate ranking report — {printPayload.job?.title || printPayload.rows[0]?.job_id}</h1>
           <div className="print-meta">
-            Generated {formatWhen(new Date().toISOString())} · TalentLens recruiter dashboard · MOCK DATA — scores are simulated fixtures, not AI predictions.
+            Generated from stored backend records · TalentLens recruiter dashboard.
+            {printPayload.rows.some((r) => r.is_mock) && ' Note: rows flagged is_mock were produced by the backend placeholder matcher.'}
           </div>
           <div className="print-section">
-            <h2>Job requirements</h2>
-            <p>Required skills: {(printPayload.job?.required_skills || []).join(', ')}</p>
-            <p>Preferred skills: {(printPayload.job?.preferred_skills || []).join(', ')}</p>
-            <p>Minimum experience: {printPayload.job?.min_experience_years} year(s) · Education: {printPayload.job?.required_education}</p>
+            <h2>Job requirements (as parsed and stored)</h2>
+            <p>Required skills: {(printPayload.job?.required_skills || []).join(', ') || 'None parsed'}</p>
+            <p>Preferred skills: {(printPayload.job?.preferred_skills || []).join(', ') || 'None parsed'}</p>
+            <p>Minimum experience: {formatJobExperience(printPayload.job?.min_experience_months)} · Education requirements: {(printPayload.job?.education || []).join(', ') || 'None parsed'}</p>
           </div>
           <div className="print-section">
             <h2>Candidate rankings</h2>
@@ -312,9 +312,9 @@ export default function Reports() {
               <tbody>
                 {printPayload.rows.map((row) => (
                   <tr key={row.candidate_id}>
-                    <td>{row.rank}</td>
+                    <td>{row.rank ?? 'N/A'}</td>
                     <td>{row.name}</td>
-                    <td>{row.email}</td>
+                    <td>{row.email || 'N/A'}</td>
                     <td>{row.overall_score ?? 'N/A'}</td>
                     <td>{row.status}</td>
                     <td>{(row.matched_skills || []).join(', ')}</td>
@@ -352,13 +352,15 @@ export default function Reports() {
         <div className="print-area">
           <h1>Candidate screening report — {printPayload.row.name}</h1>
           <div className="print-meta">
-            Generated {formatWhen(new Date().toISOString())} · Job: {printPayload.job?.title} · MOCK DATA — simulated results, not AI predictions.
+            Generated from stored backend records · Job: {printPayload.job?.title}.
+            {printPayload.row.is_mock && ' Note: this result was produced by the backend placeholder matcher (is_mock).'}
           </div>
           <div className="print-section">
             <h2>Summary</h2>
-            <p>Email: {printPayload.row.email}</p>
-            <p>Rank: #{printPayload.row.rank} · Overall match: {printPayload.row.overall_score ?? 'N/A'} · Recruiter status: {printPayload.row.status}</p>
-            <p>Total experience: {printPayload.row.experience_years || 'N/A'} year(s) · Education: {printPayload.row.education || 'N/A'}</p>
+            <p>Email: {printPayload.row.email || 'Not on record'}</p>
+            <p>Rank: {printPayload.row.rank ?? 'N/A'} · Overall match: {printPayload.row.overall_score ?? 'N/A'} · Recruiter status: {printPayload.row.status}</p>
+            <p>Total experience: {formatExperienceMonths(printPayload.row.total_experience_months)}</p>
+            <p>Education: {printPayload.row.education_entries.map((e) => [e.degree, e.field_of_study].filter(Boolean).join(' in ')).filter(Boolean).join(' | ') || 'Not parsed'}</p>
           </div>
           <div className="print-section">
             <h2>Component scores</h2>
@@ -383,12 +385,13 @@ export default function Reports() {
             <p>Missing: {(printPayload.row.missing_skills || []).join(', ') || 'None'}</p>
           </div>
           <div className="print-section">
-            <h2>Resume evidence</h2>
+            <h2>Match evidence</h2>
             {(printPayload.row.evidence || []).map((item, index) => (
               <p key={index}>
-                {item.requirement}: {item.resume_text || 'Evidence unavailable'}
+                [{item.category}] {item.claim} — “{item.snippet}”{item.section ? ` (section: ${item.section})` : ''}
               </p>
             ))}
+            {(printPayload.row.evidence || []).length === 0 && <p>Evidence records were not returned with this result.</p>}
           </div>
         </div>
       )}

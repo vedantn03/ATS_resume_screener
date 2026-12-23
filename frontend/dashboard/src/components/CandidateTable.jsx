@@ -3,6 +3,16 @@ import { ArrowUp, ArrowDown, Eye, ThumbsUp, Ban, Scale } from 'lucide-react';
 import ScorePill from './ScoreIndicator';
 import StatusBadge from './StatusBadge';
 
+// Provenance chip: the backend marks matcher outputs with is_mock. The
+// dashboard surfaces that flag truthfully instead of hiding it.
+function ResultSourceChip({ isMock }) {
+  return isMock ? (
+    <span className="chip warning" title="The backend's current matcher labelled these results as mock.">mock matcher</span>
+  ) : (
+    <span className="chip success" title="Results produced by the real matching pipeline.">real matcher</span>
+  );
+}
+
 const SORTABLE_COLUMNS = [
   { key: 'overall_score', label: 'Overall' },
   { key: 'scores.skill', label: 'Skill' },
@@ -34,6 +44,7 @@ export default function CandidateTable({ rows, sortKey, sortDir, onSort, selecte
               </th>
             ))}
             <th>Status</th>
+            <th>Source</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -42,7 +53,7 @@ export default function CandidateTable({ rows, sortKey, sortDir, onSort, selecte
             const isSelected = selectedIds.includes(row.candidate_id);
             return (
               <tr key={row.candidate_id} className={isSelected ? 'row-selected' : undefined}>
-                <td className={`rank-cell${row.rank <= 3 ? ' rank-top' : ''}`}>#{row.rank}</td>
+                <td className={`rank-cell${row.rank <= 3 ? ' rank-top' : ''}`}>{row.rank ? `#${row.rank}` : '—'}</td>
                 <td className="candidate-cell">
                   <strong>{row.name}</strong>
                   <span>{row.email}</span>
@@ -53,6 +64,7 @@ export default function CandidateTable({ rows, sortKey, sortDir, onSort, selecte
                 <td><ScorePill value={resolve(row, 'scores.experience')} /></td>
                 <td><ScorePill value={resolve(row, 'scores.education')} /></td>
                 <td><StatusBadge status={row.status} /></td>
+                <td><ResultSourceChip isMock={row.is_mock} /></td>
                 <td>
                   <div className="row-actions">
                     <Link className="btn btn-secondary btn-sm" to={`/candidate/${row.job_id}/${row.candidate_id}`} title="View candidate details">

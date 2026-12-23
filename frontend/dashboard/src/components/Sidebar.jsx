@@ -45,7 +45,7 @@ export default function Sidebar() {
 
       <div className="sidebar-footer">
         <span className="mock-pill">
-          <BadgeCheck size={13} /> Mock data mode
+          <BadgeCheck size={13} /> Live backend data
         </span>
         <div className="sidebar-profile">
           <div className="avatar">RS</div>

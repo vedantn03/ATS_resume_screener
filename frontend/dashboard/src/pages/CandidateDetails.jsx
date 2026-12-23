@@ -1,6 +1,17 @@
 import { useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ThumbsUp, Ban, ArrowLeft, Briefcase, GraduationCap, AlertTriangle, Mail, CheckCircle2, XCircle } from 'lucide-react';
+import {
+  ThumbsUp,
+  Ban,
+  ArrowLeft,
+  Briefcase,
+  GraduationCap,
+  AlertTriangle,
+  Mail,
+  CheckCircle2,
+  XCircle,
+  Info
+} from 'lucide-react';
 import { useStore } from '../hooks/useStore.jsx';
 import LoadingState from '../components/LoadingState.jsx';
 import EmptyState from '../components/EmptyState.jsx';
@@ -8,7 +19,7 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import EvidenceList from '../components/EvidenceList.jsx';
 import { ScoreRing, ScoreBars, ScorePill } from '../components/ScoreIndicator.jsx';
 import CandidateScoreRadar from '../components/CandidateScoreRadar.jsx';
-import { deriveWarnings, displayScore } from '../utils/scoreUtils';
+import { deriveWarnings, displayScore, formatExperienceMonths } from '../utils/scoreUtils';
 
 function initials(name) {
   return String(name || '?')
@@ -20,6 +31,22 @@ function initials(name) {
     .toUpperCase();
 }
 
+function experienceLabel(entry) {
+  const parts = [entry.start_date, entry.end_date].filter(Boolean).join(' – ') || 'Dates not parsed';
+  const duration = entry.duration_months != null ? ` (${formatExperienceMonths(entry.duration_months)})` : '';
+  return `${parts}${duration}`;
+}
+
+function educationLabel(entry) {
+  const bits = [entry.degree, entry.field_of_study].filter(Boolean).join(' in ');
+  const tail = [entry.institution, entry.graduation_year].filter((v) => v !== null && v !== undefined).join(', ');
+  return [bits || 'Qualification', tail].filter(Boolean).join(' — ');
+}
+
+// Real record sources only:
+// - result: MatchResult v0.1 from GET /api/jobs/{job_id}/results
+// - candidate: Candidate v0.1 from the candidates API (contact, skills with
+//   found_as resume evidence, experience, education, warnings)
 export default function CandidateDetails() {
   const { jobId, candidateId } = useParams();
   const navigate = useNavigate();
@@ -45,7 +72,10 @@ export default function CandidateDetails() {
   );
   const candidate = candidateById(candidateId);
   const job = jobs.find((row) => row.job_id === jobId) || null;
-  const warnings = useMemo(() => (result ? deriveWarnings(result) : []), [result]);
+  const warnings = useMemo(
+    () => (result ? deriveWarnings(result, candidate?.warnings || []) : []),
+    [result, candidate]
+  );
 
   const loading = jobsLoading || candidatesLoading || entry?.loading || (!entry && Boolean(jobId));
   const invalid = !loading && (!result || !candidate);
@@ -65,7 +95,7 @@ export default function CandidateDetails() {
           <EmptyState
             icon="candidate"
             title="Candidate record unavailable"
-            description="No result record exists for this candidate and job combination in the loaded mock data."
+            description="No stored match result exists for this candidate and job combination."
             actions={[
               { label: 'Back to leaderboard', variant: 'primary', onClick: () => navigate('/candidates') }
             ]}
@@ -75,19 +105,25 @@ export default function CandidateDetails() {
     );
   }
 
+  const contact = candidate.contact || {};
+  const totalRanked = entry.data.length;
+
   return (
     <main className="page">
       <div className="card" style={{ display: 'flex', gap: 22, alignItems: 'center', flexWrap: 'wrap' }}>
-        <div className="avatar" style={{ width: 64, height: 64, fontSize: 20 }}>{initials(candidate.name)}</div>
+        <div className="avatar" style={{ width: 64, height: 64, fontSize: 20 }}>{initials(contact.name)}</div>
         <div style={{ flex: 1, minWidth: 220 }}>
-          <h1 style={{ margin: 0, fontSize: 20 }}>{candidate.name}</h1>
+          <h1 style={{ margin: 0, fontSize: 20 }}>{contact.name || 'Name not on record'}</h1>
           <div className="card-subtitle" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
-            <span style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}><Mail size={13} /> {candidate.email}</span>
-            <span className="chip accent">Rank #{result.rank} of {entry.data.length}</span>
+            <span style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+              <Mail size={13} /> {contact.email || 'Email not on record'}
+            </span>
+            <span className="chip accent">{result.rank ? `Rank #${result.rank}` : 'Unranked'}{totalRanked ? ` of ${totalRanked}` : ''}</span>
             <StatusBadge status={result.status} />
+            {result.is_mock && <span className="chip warning">mock matcher output</span>}
           </div>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 8 }}>
-            Applying for <strong>{job ? job.title : jobId}</strong> · component scores below are supplied mock fixtures.
+            Matched against <strong>{job ? job.title : jobId}</strong> · all figures below are stored backend records.
           </div>
         </div>
         <ScoreRing value={result.overall_score} />
@@ -119,7 +155,7 @@ export default function CandidateDetails() {
           <div className="card-header">
             <div>
               <div className="card-title">Component score breakdown</div>
-              <div className="card-subtitle">Skill, semantic similarity, experience fit and education fit as supplied</div>
+              <div className="card-subtitle">Skill, semantic similarity, experience fit and education fit as stored by the backend</div>
             </div>
             <span className="chip accent">Overall {displayScore(result.overall_score)}</span>
           </div>
@@ -130,7 +166,7 @@ export default function CandidateDetails() {
           <div className="card-header">
             <div>
               <div className="card-title">Score profile</div>
-              <div className="card-subtitle">Radar view of supplied component scores</div>
+              <div className="card-subtitle">Radar view of stored component scores</div>
             </div>
           </div>
           <CandidateScoreRadar scores={result.scores} />
@@ -141,8 +177,8 @@ export default function CandidateDetails() {
         <div className="card">
           <div className="card-header">
             <div>
-              <div className="card-title">Skill match</div>
-              <div className="card-subtitle">Matched vs missing requirements for this job</div>
+              <div className="card-title">Skill gap</div>
+              <div className="card-subtitle">Matched vs missing requirements computed by the matching pipeline</div>
             </div>
             <CheckCircle2 size={16} color="var(--success)" />
           </div>
@@ -173,8 +209,8 @@ export default function CandidateDetails() {
         <div className="card">
           <div className="card-header">
             <div>
-              <div className="card-title">Resume evidence</div>
-              <div className="card-subtitle">Excerpts supplied with the result record only</div>
+              <div className="card-title">Match evidence</div>
+              <div className="card-subtitle">Evidence records returned with the stored match result</div>
             </div>
           </div>
           <EvidenceList evidence={result.evidence} />
@@ -186,34 +222,70 @@ export default function CandidateDetails() {
           <div className="card-header">
             <div>
               <div className="card-title">Candidate profile</div>
-              <div className="card-subtitle">Fictional mock profile parsed from the mock resume store</div>
+              <div className="card-subtitle">Structured record parsed from the uploaded resume</div>
             </div>
           </div>
-          <div className="compare-metric-row"><span className="metric-name">Total experience</span><span>{candidate.experience_years} year(s)</span></div>
-          <div className="compare-metric-row"><span className="metric-name">Education</span><span>{candidate.education}</span></div>
-          <div className="compare-metric-row"><span className="metric-name">Listed skills</span><span>{(candidate.skills || []).join(', ')}</span></div>
+          <div className="compare-metric-row"><span className="metric-name">Total experience</span><span>{formatExperienceMonths(candidate.total_experience_months)}</span></div>
+          <div className="compare-metric-row"><span className="metric-name">Location</span><span>{contact.location || 'Not on record'}</span></div>
+          <div className="compare-metric-row"><span className="metric-name">Skills on record</span><span>{(candidate.skills || []).length}</span></div>
+
           <div style={{ marginTop: 14 }}>
             <strong style={{ display: 'flex', gap: 7, alignItems: 'center', fontSize: 12.5, marginBottom: 8 }}><Briefcase size={14} /> Work experience</strong>
-            {(candidate.work_experience || []).map((role, index) => (
-              <div className="evidence-item" key={index} style={{ marginBottom: 8 }}>
-                <span className="evidence-requirement">{role.title} · {role.company}</span>
-                <span className="evidence-text">{role.duration} — {role.highlights}</span>
+            {(candidate.experience || []).length === 0 ? (
+              <div className="evidence-item unavailable">
+                <span className="evidence-text none">No experience entries were parsed from this resume.</span>
               </div>
-            ))}
+            ) : (
+              (candidate.experience || []).map((role, index) => (
+                <div className="evidence-item" key={index} style={{ marginBottom: 8 }}>
+                  <span className="evidence-requirement">{role.title || 'Role'} · {role.company || 'Company not parsed'}</span>
+                  <span className="evidence-text">{experienceLabel(role)}</span>
+                  {role.description && <span className="evidence-text">{role.description}</span>}
+                </div>
+              ))
+            )}
           </div>
-          <div style={{ marginTop: 10, display: 'flex', gap: 7, alignItems: 'center', fontSize: 12.5, color: 'var(--text-secondary)' }}>
-            <GraduationCap size={14} /> {candidate.education}
+
+          <div style={{ marginTop: 12 }}>
+            <strong style={{ display: 'flex', gap: 7, alignItems: 'center', fontSize: 12.5, marginBottom: 8 }}><GraduationCap size={14} /> Education</strong>
+            {(candidate.education || []).length === 0 ? (
+              <div className="evidence-item unavailable">
+                <span className="evidence-text none">No education entries were parsed from this resume.</span>
+              </div>
+            ) : (
+              (candidate.education || []).map((edu, index) => (
+                <div className="evidence-item" key={index} style={{ marginBottom: 8 }}>
+                  <span className="evidence-requirement">{educationLabel(edu)}</span>
+                  {edu.grade && <span className="evidence-text">Grade: {edu.grade}</span>}
+                </div>
+              ))
+            )}
           </div>
         </div>
 
         <div className="card">
           <div className="card-header">
             <div>
-              <div className="card-title">Evaluation warnings</div>
-              <div className="card-subtitle">Data quality notes derived from the supplied record</div>
+              <div className="card-title">Skills with resume evidence</div>
+              <div className="card-subtitle">Each parsed skill carries the resume text it was found in (found_as)</div>
             </div>
-            <AlertTriangle size={16} color="var(--warning)" />
           </div>
+          {(candidate.skills || []).length === 0 ? (
+            <div className="evidence-item unavailable">
+              <span className="evidence-text none">No dictionary skills were detected in this resume.</span>
+            </div>
+          ) : (
+            <div className="skills-grid">
+              {(candidate.skills || []).map((skill, index) => (
+                <div className="evidence-item" key={`${skill.name}-${index}`}>
+                  <span className="evidence-requirement"><CheckCircle2 size={13} color="var(--success)" /> {skill.name}</span>
+                  <span className="evidence-text">Resume evidence: “{skill.found_as}”{skill.section ? ` (section: ${skill.section})` : ''}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="card-title" style={{ fontSize: 13, margin: '16px 0 8px' }}>Evaluation warnings</div>
           {warnings.length === 0 ? (
             <div className="strength-note"><XCircle size={14} /> No evaluation warnings were recorded for this candidate.</div>
           ) : (
@@ -226,15 +298,22 @@ export default function CandidateDetails() {
               ))}
             </div>
           )}
+
           <div style={{ marginTop: 14 }}>
-            <div className="card-title" style={{ fontSize: 13 }}>Component summary</div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            <div className="card-title" style={{ fontSize: 13, marginBottom: 8 }}>Component summary</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <ScorePill value={result.scores?.skill} />
               <ScorePill value={result.scores?.semantic} />
               <ScorePill value={result.scores?.experience} />
               <ScorePill value={result.scores?.education} />
             </div>
           </div>
+          {result.is_mock && (
+            <div className="warning-item" style={{ marginTop: 12 }}>
+              <Info size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>This result was produced by the backend&apos;s placeholder matcher (is_mock = true); component scores beyond skills may be null.</span>
+            </div>
+          )}
         </div>
       </div>
     </main>

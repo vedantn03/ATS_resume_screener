@@ -21,7 +21,8 @@ import {
   COMPONENT_LABELS,
   hasScore,
   componentExtremes,
-  displayScore
+  displayScore,
+  formatExperienceMonths
 } from '../utils/scoreUtils';
 
 const SERIES_COLORS = ['#4f46e5', '#2563eb', '#0ea5e9'];
@@ -36,6 +37,24 @@ function initials(name) {
     .toUpperCase();
 }
 
+function experienceRows(candidate) {
+  return (candidate?.experience || []).map((role, index) => ({
+    key: index,
+    left: `${role.title || 'Role'} · ${role.company || 'Company not parsed'}`,
+    right: [role.start_date, role.end_date].filter(Boolean).join(' – ') || 'Dates not parsed'
+  }));
+}
+
+function educationRows(candidate) {
+  return (candidate?.education || []).map((edu, index) => ({
+    key: index,
+    left: [edu.degree, edu.field_of_study].filter(Boolean).join(' in ') || 'Qualification',
+    right: [edu.institution, edu.graduation_year].filter((v) => v !== null && v !== undefined).join(', ')
+  }));
+}
+
+// Compares real stored records only: MatchResult scores/skills/status plus the
+// Candidate v0.1 profile. Nothing is recomputed or re-ranked here.
 export default function Comparison() {
   const navigate = useNavigate();
   const {
@@ -72,7 +91,6 @@ export default function Comparison() {
     [compareIds, entry, candidates]
   );
 
-  // Shared metric table across compared candidates.
   const metricRows = useMemo(() => {
     const metrics = [
       { key: 'overall', label: 'Overall match', value: (item) => item.result.overall_score },
@@ -98,7 +116,7 @@ export default function Comparison() {
         const point = { metric: metric.label };
         comparisons.forEach((item) => {
           const value = metric.value(item);
-          point[item.candidate.name] = hasScore(value) ? Number(value) : null;
+          point[item.candidate.contact?.name || item.result.candidate_id] = hasScore(value) ? Number(value) : null;
         });
         return point;
       }),
@@ -123,7 +141,7 @@ export default function Comparison() {
           <EmptyState
             icon="candidate"
             title="Select at least two candidates to compare"
-            description="Choose up to three candidates on the Ranked Candidates screen, then return here for a side-by-side comparison of supplied scores."
+            description="Choose up to three candidates on the Ranked Candidates screen, then return here for a side-by-side comparison of their stored match results."
             actions={[
               { label: 'Go to leaderboard', variant: 'primary', onClick: () => navigate('/candidates') },
               ...(comparisons.length === 1 ? [{ label: 'Clear selection', onClick: clearCompare }] : [])
@@ -140,8 +158,8 @@ export default function Comparison() {
         <div>
           <h1>Candidate comparison</h1>
           <p>
-            Side-by-side comparison of supplied match results for <strong>{job ? job.title : activeJobId}</strong>.
-            Scores, ranks and statuses are displayed exactly as supplied — no re-scoring occurs here.
+            Side-by-side comparison of stored match results for <strong>{job ? job.title : activeJobId}</strong>.
+            Scores, ranks and statuses come from the backend; nothing is recomputed here.
           </p>
         </div>
         <div className="page-actions">
@@ -156,7 +174,7 @@ export default function Comparison() {
         <div className="card-header">
           <div>
             <div className="card-title">Score comparison</div>
-            <div className="card-subtitle">Overall and component scores per candidate (N/A values are omitted from the chart)</div>
+            <div className="card-subtitle">Overall and stored component scores per candidate (N/A values are omitted)</div>
           </div>
           <Scale size={16} color="var(--accent)" />
         </div>
@@ -171,7 +189,7 @@ export default function Comparison() {
               {comparisons.map((item, index) => (
                 <Bar
                   key={item.result.candidate_id}
-                  dataKey={item.candidate.name}
+                  dataKey={item.candidate.contact?.name || item.result.candidate_id}
                   fill={SERIES_COLORS[index % SERIES_COLORS.length]}
                   radius={[5, 5, 0, 0]}
                   maxBarSize={34}
@@ -184,6 +202,7 @@ export default function Comparison() {
 
       <div className="compare-grid">
         {comparisons.map(({ result, candidate }) => {
+          const name = candidate.contact?.name || `Candidate ${result.candidate_id}`;
           const entries = [
             { label: 'Overall match', value: result.overall_score },
             ...SCORE_COMPONENTS.map((component) => ({
@@ -196,26 +215,27 @@ export default function Comparison() {
             <div className="card" key={result.candidate_id}>
               <div className="compare-card-head">
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                  <div className="avatar" style={{ width: 42, height: 42 }}>{initials(candidate.name)}</div>
+                  <div className="avatar" style={{ width: 42, height: 42 }}>{initials(name)}</div>
                   <div>
-                    <strong style={{ display: 'block', fontSize: 14 }}>{candidate.name}</strong>
-                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{candidate.email}</span>
+                    <strong style={{ display: 'block', fontSize: 14 }}>{name}</strong>
+                    <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{candidate.contact?.email || 'Email not on record'}</span>
                   </div>
                 </div>
                 <button
                   type="button"
                   className="btn btn-ghost-danger btn-sm"
                   onClick={() => removeFromCompare(result.candidate_id)}
-                  aria-label={`Remove ${candidate.name} from comparison`}
+                  aria-label={`Remove ${name} from comparison`}
                 >
                   <X size={13} /> Remove
                 </button>
               </div>
 
               <div className="toolbar" style={{ marginBottom: 12 }}>
-                <span className="chip accent">Rank #{result.rank}</span>
+                <span className="chip accent">{result.rank ? `Rank #${result.rank}` : 'Unranked'}</span>
                 <StatusBadge status={result.status} />
                 <span className="chip">Overall {displayScore(result.overall_score)}</span>
+                {result.is_mock && <span className="chip warning">mock matcher</span>}
               </div>
 
               {metricRows.map((metric) => {
@@ -251,27 +271,39 @@ export default function Comparison() {
                 <div className="strength-note">
                   <TrendingUp size={14} style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>
-                    Strongest supplied area: <strong>{strongest ? `${strongest.label} (${displayScore(strongest.value)})` : 'unavailable'}</strong>.
+                    Strongest stored area: <strong>{strongest ? `${strongest.label} (${displayScore(strongest.value)})` : 'unavailable — all component scores null'}</strong>.
                   </span>
                 </div>
                 <div className="weak-note">
                   <TrendingDown size={14} style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>
-                    Weakest supplied area: <strong>{weakest ? `${weakest.label} (${displayScore(weakest.value)})` : 'unavailable'}</strong>.
+                    Weakest stored area: <strong>{weakest ? `${weakest.label} (${displayScore(weakest.value)})` : 'unavailable — all component scores null'}</strong>.
                   </span>
                 </div>
               </div>
 
               <div style={{ marginTop: 14 }}>
                 <strong style={{ display: 'block', fontSize: 12.5, marginBottom: 6 }}>Experience & education</strong>
-                <div className="compare-metric-row"><span className="metric-name">Total experience</span><span>{candidate.experience_years} year(s)</span></div>
-                <div className="compare-metric-row"><span className="metric-name">Education</span><span>{candidate.education}</span></div>
-                {(candidate.work_experience || []).map((role, index) => (
-                  <div className="compare-metric-row" key={index}>
-                    <span className="metric-name">{role.title} · {role.company}</span>
-                    <span>{role.duration}</span>
+                <div className="compare-metric-row"><span className="metric-name">Total experience</span><span>{formatExperienceMonths(candidate.total_experience_months)}</span></div>
+                <div className="compare-metric-row"><span className="metric-name">Location</span><span>{candidate.contact?.location || 'Not on record'}</span></div>
+                {experienceRows(candidate).map((row) => (
+                  <div className="compare-metric-row" key={`exp-${row.key}`}>
+                    <span className="metric-name">{row.left}</span>
+                    <span>{row.right}</span>
                   </div>
                 ))}
+                {educationRows(candidate).map((row) => (
+                  <div className="compare-metric-row" key={`edu-${row.key}`}>
+                    <span className="metric-name">{row.left}</span>
+                    <span>{row.right}</span>
+                  </div>
+                ))}
+                {(candidate.experience || []).length === 0 && (
+                  <div className="compare-metric-row"><span className="metric-name">Experience entries</span><span>None parsed from the resume</span></div>
+                )}
+                {(candidate.education || []).length === 0 && (
+                  <div className="compare-metric-row"><span className="metric-name">Education entries</span><span>None parsed from the resume</span></div>
+                )}
               </div>
 
               <div style={{ marginTop: 12 }}>

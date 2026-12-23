@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { RefreshCw, Scale, Trophy, Loader2 } from 'lucide-react';
+import { RefreshCw, Scale, Trophy, Loader2, Info } from 'lucide-react';
 import { useStore } from '../hooks/useStore.jsx';
 import CandidateTable from '../components/CandidateTable.jsx';
 import Pagination from '../components/Pagination.jsx';
@@ -17,19 +17,20 @@ const SCORE_FILTERS = [
   { value: '75', label: 'Score ≥ 75' }
 ];
 
+// Backend statuses: new | reviewed | shortlisted | rejected.
 const STATUS_FILTERS = [
   { value: 'all', label: 'All statuses' },
   { value: 'new', label: 'New' },
+  { value: 'reviewed', label: 'Reviewed' },
   { value: 'shortlisted', label: 'Shortlisted' },
-  { value: 'rejected', label: 'Rejected' },
-  { value: 'review', label: 'Needs review' }
+  { value: 'rejected', label: 'Rejected' }
 ];
 
 const SORT_OPTIONS = [
   { value: 'overall_score', label: 'Overall match score' },
   { value: 'scores.skill', label: 'Skill score' },
   { value: 'scores.experience', label: 'Experience score' },
-  { value: 'rank', label: 'Supplied rank' }
+  { value: 'rank', label: 'Backend rank' }
 ];
 
 function resolve(row, path) {
@@ -52,8 +53,8 @@ function compareBy(path, direction) {
 }
 
 export default function Leaderboard() {
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const {
     jobs,
     jobsLoading,
@@ -61,6 +62,7 @@ export default function Leaderboard() {
     reloadJobs,
     candidates,
     candidatesLoading,
+    candidatesError,
     resultsCache,
     loadResults,
     ensureResults,
@@ -71,19 +73,19 @@ export default function Leaderboard() {
     toggleCompare,
     clearCompare,
     runMatch,
-    matchingJobId
+    matchingJobId,
+    retryAll
   } = useStore();
 
   const urlJobId = searchParams.get('job_id');
   const urlQuery = searchParams.get('q') || '';
-
   const activeJobId = urlJobId || selectedJobId || jobs[0]?.job_id || null;
 
   const [search, setSearch] = useState(urlQuery);
   const [scoreFilter, setScoreFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [sortKey, setSortKey] = useState('overall_score');
-  const [sortDir, setSortDir] = useState('desc');
+  const [sortKey, setSortKey] = useState('rank');
+  const [sortDir, setSortDir] = useState('asc');
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -102,13 +104,15 @@ export default function Leaderboard() {
   const resultsEntry = resultsCache[activeJobId] || { loading: false, error: null, data: [] };
   const activeJob = jobs.find((job) => job.job_id === activeJobId) || null;
 
+  // Ranking itself comes from the backend (rank field, rank-ordered results).
+  // The controls below only search/filter/sort the returned records for display.
   const rows = useMemo(() => {
     const joined = resultsEntry.data.map((result) => {
       const candidate = candidates.find((c) => c.candidate_id === result.candidate_id);
       return {
         ...result,
-        name: candidate?.name || 'Unknown candidate',
-        email: candidate?.email || 'Email unavailable'
+        name: candidate?.contact?.name || `Candidate ${result.candidate_id}`,
+        email: candidate?.contact?.email || 'Email not on record'
       };
     });
     const needle = search.trim().toLowerCase();
@@ -123,7 +127,14 @@ export default function Leaderboard() {
         return true;
       })
       .slice()
-      .sort(compareBy(sortKey, sortDir));
+      .sort((a, b) => {
+        if (sortKey === 'rank') {
+          const av = a.rank ?? Infinity;
+          const bv = b.rank ?? Infinity;
+          return sortDir === 'asc' ? av - bv : bv - av;
+        }
+        return compareBy(sortKey, sortDir)(a, b);
+      });
   }, [resultsEntry.data, candidates, search, statusFilter, scoreFilter, sortKey, sortDir]);
 
   useEffect(() => {
@@ -139,12 +150,13 @@ export default function Leaderboard() {
       setSortDir((dir) => (dir === 'desc' ? 'asc' : 'desc'));
     } else {
       setSortKey(key);
-      setSortDir('desc');
+      setSortDir(key === 'rank' ? 'asc' : 'desc');
     }
   }
 
   const loading = jobsLoading || candidatesLoading || resultsEntry.loading;
-  const error = jobsError || resultsEntry.error;
+  const error = jobsError || candidatesError || resultsEntry.error;
+  const anyMock = resultsEntry.data.some((row) => row.is_mock);
 
   return (
     <main className="page">
@@ -152,8 +164,9 @@ export default function Leaderboard() {
         <div>
           <h1>Ranked candidates</h1>
           <p>
-            Leaderboard of supplied match results for <strong>{activeJob ? activeJob.title : 'no selected job'}</strong>.
-            Scores are shown exactly as supplied; unavailable scores display as N/A.
+            Rankings persisted by the backend matching pipeline for{' '}
+            <strong>{activeJob ? activeJob.title : 'no selected job'}</strong>. Scores display exactly as stored;
+            unavailable scores display as N/A.
           </p>
         </div>
         <div className="page-actions">
@@ -178,6 +191,16 @@ export default function Leaderboard() {
           )}
         </div>
       </div>
+
+      {anyMock && (
+        <div className="card" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 16px' }}>
+          <Info size={16} color="var(--warning)" style={{ flexShrink: 0, marginTop: 2 }} />
+          <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+            The backend flagged these results as produced by its placeholder matcher (is_mock = true) — semantic,
+            experience and education scores may be null until Member 3&apos;s real matcher is wired into the backend.
+          </span>
+        </div>
+      )}
 
       <div className="card">
         <div className="toolbar">
@@ -213,13 +236,13 @@ export default function Leaderboard() {
             ))}
           </select>
           <span className="toolbar-label">Sort by</span>
-          <select className="select" value={sortKey} onChange={(event) => { setSortKey(event.target.value); setSortDir('desc'); }} aria-label="Sort results">
+          <select className="select" value={sortKey} onChange={(event) => { setSortKey(event.target.value); setSortDir(event.target.value === 'rank' ? 'asc' : 'desc'); }} aria-label="Sort results">
             {SORT_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSortDir((dir) => (dir === 'desc' ? 'asc' : 'desc'))}>
-            {sortDir === 'desc' ? 'High → Low' : 'Low → High'}
+            {sortDir === 'desc' ? 'High → Low' : sortDir === 'asc' && sortKey === 'rank' ? 'Best → Worst rank' : 'Low → High'}
           </button>
           {compareIds.length > 0 && (
             <span className="chip accent">
@@ -234,9 +257,16 @@ export default function Leaderboard() {
           <EmptyState
             icon="error"
             title="Results could not be loaded"
-            description={error}
+            description={`${error} No sample data is substituted — retry once the backend is reachable.`}
             actions={[
-              { label: 'Retry', variant: 'primary', onClick: () => (jobsError ? reloadJobs() : activeJobId && loadResults(activeJobId, { force: true })) }
+              {
+                label: 'Retry',
+                variant: 'primary',
+                onClick: () => {
+                  if (jobsError || candidatesError) retryAll();
+                  else if (activeJobId) loadResults(activeJobId, { force: true });
+                }
+              }
             ]}
           />
         </div>
@@ -254,8 +284,8 @@ export default function Leaderboard() {
         <div className="card">
           <EmptyState
             icon="candidate"
-            title="No candidate results for this job yet"
-            description="Run matching to load the simulated result set for this posting."
+            title="No match results are stored for this job yet"
+            description="Run matching to compute and persist rankings against the candidates stored in the database."
             actions={[{ label: 'Run matching', variant: 'primary', onClick: () => runMatch(activeJobId) }]}
           />
         </div>
@@ -264,7 +294,7 @@ export default function Leaderboard() {
           <EmptyState
             icon="search"
             title="No candidates match your filters"
-            description="Adjust the search term, score threshold or status filter to see more results."
+            description="Adjust the search term, score threshold or status filter to see more stored results."
             actions={[
               {
                 label: 'Clear filters',
@@ -292,8 +322,8 @@ export default function Leaderboard() {
         </>
       )}
 
-      <span className="mock-pill">
-        <Trophy size={12} /> Rankings and scores are supplied mock fixtures — simulated, not AI predictions
+      <span className="chip accent">
+        <Trophy size={12} /> Ranks and scores are persisted backend records — ranking is not recalculated in the browser
       </span>
     </main>
   );
