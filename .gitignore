@@ -17,3 +17,6 @@ backend/.env
 .idea/
 .DS_Store
 Thumbs.db
+
+backend/dev.db
+*.sqlite3
