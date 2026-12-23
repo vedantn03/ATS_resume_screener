@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ats-platform.local/contracts/candidate.schema.json",
+  "title": "Candidate",
+  "description": "Shared candidate representation produced by the parsing pipeline (schema version 0.1).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["candidate_id"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "0.1",
+      "default": "0.1"
+    },
+    "candidate_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "contact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": ["string", "null"], "minLength": 1 },
+        "email": { "type": ["string", "null"], "minLength": 3 },
+        "phone": { "type": ["string", "null"], "minLength": 5 },
+        "location": { "type": ["string", "null"], "minLength": 1 },
+        "linkedin": { "type": ["string", "null"], "minLength": 5 },
+        "github": { "type": ["string", "null"], "minLength": 5 }
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "found_as"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "found_as": { "type": "string", "minLength": 1 },
+          "section": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "experience": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": { "type": ["string", "null"], "minLength": 1 },
+          "company": { "type": ["string", "null"], "minLength": 1 },
+          "start_date": { "type": ["string", "null"] },
+          "end_date": { "type": ["string", "null"] },
+          "duration_months": { "type": ["integer", "null"], "minimum": 0 },
+          "description": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "education": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "degree": { "type": ["string", "null"], "minLength": 1 },
+          "field_of_study": { "type": ["string", "null"], "minLength": 1 },
+          "institution": { "type": ["string", "null"], "minLength": 1 },
+          "graduation_year": { "type": ["integer", "null"], "minimum": 1950, "maximum": 2100 },
+          "grade": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "total_experience_months": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "sections": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}
