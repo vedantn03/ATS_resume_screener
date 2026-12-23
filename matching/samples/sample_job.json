@@ -1,0 +1,10 @@
+{
+  "_synthetic_notice": "SYNTHETIC / INVENTED SAMPLE DATA — contains no real job posting or personal data.",
+  "job_id": "j_synth_001",
+  "title": "Backend Developer Intern",
+  "required_skills": ["Python", "SQL", "REST API"],
+  "preferred_skills": ["Docker", "PostgreSQL"],
+  "min_experience_months": 6,
+  "education": ["B.Tech in Computer Science"],
+  "raw_text": "Build backend REST APIs in Python with relational databases and SQL queries. Write clean unit tests and containerize services using Docker. Experience collaborating on Git-based repositories is a plus."
+}
