@@ -31,14 +31,14 @@
           <div class="panel-heading"><div><span class="step-label">STEP 01</span><h2>Upload your resume</h2></div><span class="step-check">1</span></div>
           <p class="panel-description">Drop in a scanned resume and let OCR do the heavy lifting.</p>
           <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Choose a resume file">
-            <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,image/tiff,application/pdf" hidden />
+            <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden />
             <div class="upload-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
             <strong>Drop your file here</strong><span class="drop-or">or <button id="browse-button" type="button">browse files</button></span>
-            <span class="file-types">PDF, PNG, JPG or WEBP <i>·</i> up to 15 MB</span>
+            <span class="file-types">PDF, DOCX, PNG, JPG or WEBP <i>·</i> up to 15 MB</span>
           </div>
           <div id="file-card" class="file-card hidden"><div class="file-type-icon">PDF</div><div class="file-meta"><strong id="file-name"></strong><span id="file-size"></span></div><button id="remove-file" class="icon-button" aria-label="Remove file">×</button></div>
           <div id="error-message" class="error-message hidden" role="alert"></div>
-          <div class="format-row"><span>SUPPORTED FORMATS</span><div><b>PDF</b><b>PNG</b><b>JPG</b><b>WEBP</b></div></div>
+          <div class="format-row"><span>SUPPORTED FORMATS</span><div><b>PDF</b><b>DOCX</b><b>PNG</b><b>JPG</b><b>WEBP</b></div></div>
           <button id="extract-button" class="primary-button" disabled><span class="button-label">Extract text</span><span class="button-arrow">→</span></button>
         </div>
 
@@ -48,7 +48,7 @@
           <div id="empty-result" class="empty-result"><div class="empty-illustration"><div class="empty-page"><span></span><span></span><span></span><span></span></div><div class="empty-cursor">T</div></div><strong>Nothing here yet</strong><span>Upload a resume to get started.</span></div>
           <div id="progress-area" class="progress-area hidden"><div class="progress-copy"><span id="progress-label">Preparing your file…</span><span id="progress-percent">0%</span></div><div class="progress-track"><div id="progress-fill"></div></div><span id="progress-detail" class="progress-detail">This can take a little while for scanned documents.</span></div>
           <textarea id="output-text" class="output-text hidden" placeholder="Extracted text will appear here…" spellcheck="false"></textarea>
-          <div id="result-footer" class="result-footer hidden"><span id="word-count">0 words</span><div><button id="send-button" class="primary-button send-button">Send to ATS <span class="button-arrow">→</span></button><button id="copy-button" class="secondary-button">Copy text</button><button id="download-button" class="secondary-button download-button">↓ <span>Download .txt</span></button></div></div>
+          <div id="result-footer" class="result-footer hidden"><span id="word-count">0 words</span><div><button id="send-button" class="primary-button send-button">Send to ATS <span class="button-arrow">→</span></button><button id="save-button" class="secondary-button hidden">Save candidate</button><button id="copy-button" class="secondary-button">Copy text</button><button id="download-button" class="secondary-button download-button">↓ <span>Download .txt</span></button></div></div>
           <div id="analysis-area" class="analysis-area hidden" aria-live="polite"><div class="analysis-heading"><strong id="analysis-status">ATS analysis</strong><span id="analysis-indicator"></span></div><pre id="analysis-output"></pre></div>
         </div>
       </section>
