@@ -1,0 +1,80 @@
+{
+  "programming_languages": {
+    "Python": ["python", "py"],
+    "JavaScript": ["javascript", "js", "ecmascript"],
+    "TypeScript": ["typescript", "ts"],
+    "Java": ["java"],
+    "C++": ["c++", "cpp"],
+    "C#": ["c#", "csharp"],
+    "Go": ["golang", "go"],
+    "Rust": ["rust"],
+    "SQL": ["sql", "structured query language"]
+  },
+  "frontend_development": {
+    "HTML": ["html", "html5"],
+    "CSS": ["css", "css3"],
+    "React": ["react", "reactjs", "react.js"],
+    "Next.js": ["next.js", "nextjs"],
+    "Vue.js": ["vue", "vue.js", "vuejs"],
+    "Tailwind CSS": ["tailwind", "tailwindcss"]
+  },
+  "backend_development": {
+    "FastAPI": ["fastapi"],
+    "Django": ["django"],
+    "Flask": ["flask"],
+    "Node.js": ["node.js", "nodejs"],
+    "Express": ["express", "expressjs", "express.js"],
+    "Spring Boot": ["spring boot", "springboot"],
+    "REST API": ["rest api", "restful api", "rest apis"],
+    "GraphQL": ["graphql"],
+    "SQLAlchemy": ["sqlalchemy"]
+  },
+  "databases": {
+    "PostgreSQL": ["postgresql", "postgres", "psql"],
+    "MySQL": ["mysql"],
+    "SQLite": ["sqlite", "sqlite3"],
+    "MongoDB": ["mongodb", "mongo"],
+    "Redis": ["redis"]
+  },
+  "cloud": {
+    "AWS": ["aws", "amazon web services"],
+    "Azure": ["azure", "microsoft azure"],
+    "GCP": ["gcp", "google cloud", "google cloud platform"]
+  },
+  "devops": {
+    "Docker": ["docker", "dockerfile"],
+    "Kubernetes": ["kubernetes", "k8s"],
+    "GitHub Actions": ["github actions", "gh actions"],
+    "CI/CD": ["ci/cd", "cicd"],
+    "Terraform": ["terraform"]
+  },
+  "ai_and_machine_learning": {
+    "PyTorch": ["pytorch"],
+    "TensorFlow": ["tensorflow"],
+    "scikit-learn": ["scikit-learn", "sklearn"],
+    "spaCy": ["spacy"],
+    "NLP": ["nlp", "natural language processing"],
+    "RapidFuzz": ["rapidfuzz"]
+  },
+  "data_science": {
+    "Pandas": ["pandas"],
+    "NumPy": ["numpy"],
+    "Matplotlib": ["matplotlib"],
+    "Jupyter": ["jupyter", "jupyter notebook"]
+  },
+  "operating_systems": {
+    "Linux": ["linux", "ubuntu", "debian"],
+    "Windows": ["windows"]
+  },
+  "version_control": {
+    "Git": ["git"],
+    "GitHub": ["github"],
+    "GitLab": ["gitlab"]
+  },
+  "software_testing": {
+    "Pytest": ["pytest"],
+    "Jest": ["jest"],
+    "Postman": ["postman"],
+    "Selenium": ["selenium"]
+  }
+}

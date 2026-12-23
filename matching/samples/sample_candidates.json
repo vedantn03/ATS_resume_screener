@@ -1,0 +1,145 @@
+{
+  "_synthetic_notice": "SYNTHETIC / INVENTED SAMPLE DATA — contains no real resumes or personal information. All names and example.com emails are fictional.",
+  "candidates": [
+    {
+      "schema_version": "0.1",
+      "candidate_id": "c_synth_001",
+      "contact": {
+        "name": "Aarav Sample",
+        "email": "aarav.sample@example.com",
+        "phone": "+91 90000 00001"
+      },
+      "skills": [
+        { "name": "Python", "found_as": "py", "section": "skills" },
+        { "name": "SQL", "found_as": "SQL", "section": "skills" },
+        { "name": "REST API", "found_as": "REST APIs", "section": "projects" },
+        { "name": "Docker", "found_as": "Docker", "section": "projects" },
+        { "name": "PostgreSQL", "found_as": "Postgres", "section": "experience" }
+      ],
+      "experience": [
+        {
+          "title": "Backend Engineering Intern",
+          "organisation": "Example Cloud Systems",
+          "start": "2026-01",
+          "end": "2026-06",
+          "description": "Built Python REST APIs backed by PostgreSQL and SQL queries. Containerized microservices using Docker and wrote automated pytest suites."
+        }
+      ],
+      "education": [
+        {
+          "degree": "B.Tech",
+          "field": "Computer Science",
+          "institution": "Example Institute of Technology",
+          "end_year": 2027
+        }
+      ],
+      "total_experience_months": 6,
+      "sections": {
+        "projects": "Designed a containerized FastAPI service with PostgreSQL schema migrations and unit tests in Git."
+      },
+      "warnings": []
+    },
+    {
+      "schema_version": "0.1",
+      "candidate_id": "c_synth_002",
+      "contact": {
+        "name": "Maya Placeholder",
+        "email": "maya.placeholder@example.com"
+      },
+      "skills": [
+        { "name": "Python", "found_as": "Python 3", "section": "skills" },
+        { "name": "JavaScript", "found_as": "JS", "section": "projects" },
+        { "name": "SQL", "found_as": "SQL", "section": "skills" }
+      ],
+      "experience": [
+        {
+          "title": "Software Intern",
+          "organisation": "Example Labs",
+          "start": "2025-05",
+          "end": "2025-08",
+          "description": "Developed backend scripts in Python and optimized SQL reporting queries."
+        },
+        {
+          "title": "Part-time Developer",
+          "organisation": "Example Studio",
+          "start": "2025-07",
+          "end": "2025-10",
+          "description": "Maintained internal web tooling using JS and Python."
+        }
+      ],
+      "education": [
+        {
+          "degree": "M.Tech",
+          "field": "Computer Engineering",
+          "institution": "Example National University",
+          "end_year": 2026
+        }
+      ],
+      "sections": {
+        "summary": "Interested in backend development, databases, and scalable services."
+      },
+      "warnings": []
+    },
+    {
+      "schema_version": "0.1",
+      "candidate_id": "c_synth_003",
+      "contact": {
+        "name": "Jordan Example",
+        "email": "jordan.example@example.com"
+      },
+      "skills": [
+        "JavaScript",
+        "NoSQL",
+        "React",
+        "CSS"
+      ],
+      "experience": [
+        {
+          "title": "Frontend Intern",
+          "organisation": "Example Web Co",
+          "start": "2026-06",
+          "end": "2026-08",
+          "description": "Built responsive landing pages using React, CSS, and JavaScript."
+        }
+      ],
+      "education": [
+        {
+          "degree": "Diploma",
+          "field": "Web Design",
+          "institution": "Example Polytechnic",
+          "end_year": 2025
+        }
+      ],
+      "total_experience_months": 3,
+      "sections": {
+        "projects": "Portfolio interface with animations and client-side form validation."
+      },
+      "warnings": []
+    },
+    {
+      "schema_version": "0.1",
+      "candidate_id": "c_synth_004",
+      "contact": {
+        "name": "Priya Fictional",
+        "email": "priya.fictional@example.com"
+      },
+      "skills": [
+        { "name": "C", "found_as": "C", "section": "skills" },
+        { "name": "Java", "found_as": "Java", "section": "skills" }
+      ],
+      "experience": [],
+      "education": [
+        {
+          "degree": "B.Sc",
+          "field": "Mathematics",
+          "institution": "Example College",
+          "end_year": 2012
+        }
+      ],
+      "sections": {
+        "summary": "Focused on discrete mathematics, systems programming in C, and desktop applications in Java."
+      },
+      "warnings": []
+    }
+  ]
+}

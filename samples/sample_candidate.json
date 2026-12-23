@@ -1,0 +1,53 @@
+{
+  "schema_version": "0.1",
+  "candidate_id": "c_001",
+  "contact": {
+    "name": "Aarav Kulkarni",
+    "email": "aarav.kulkarni@example.com",
+    "location": "Pune, India"
+  },
+  "skills": [
+    {
+      "name": "Python",
+      "found_as": "Python",
+      "section": "skills"
+    },
+    {
+      "name": "FastAPI",
+      "found_as": "FastAPI",
+      "section": "projects"
+    },
+    {
+      "name": "JavaScript",
+      "found_as": "JS",
+      "section": "projects"
+    }
+  ],
+  "experience": [
+    {
+      "title": "Software Engineering Intern",
+      "company": "Example Tech Labs",
+      "start_date": "2025-05",
+      "end_date": "2025-07",
+      "duration_months": 3,
+      "description": "Built REST API endpoints and automated integration checks for an internal portal."
+    }
+  ],
+  "education": [
+    {
+      "degree": "B.Tech",
+      "field_of_study": "Computer Science",
+      "institution": "Sample Institute of Technology",
+      "graduation_year": 2027,
+      "grade": "8.4 CGPA"
+    }
+  ],
+  "total_experience_months": 3,
+  "sections": {
+    "skills": "Python, FastAPI, JS, Git",
+    "projects": "Task Tracker API built with FastAPI and Python."
+  },
+  "warnings": [
+    "Sample synthetic profile generated for Phase 1 contract validation."
+  ]
+}

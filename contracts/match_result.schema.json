@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ats-platform.local/contracts/match_result.schema.json",
+  "title": "MatchResult",
+  "description": "Match and ranking output for one candidate against one job (schema version 0.1).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["job_id", "candidate_id", "overall_score"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "0.1",
+      "default": "0.1"
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "candidate_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rank": {
+      "type": ["integer", "null"],
+      "minimum": 1
+    },
+    "overall_score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "scores": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "skill": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "semantic": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "experience": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "education": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
+      }
+    },
+    "matched_skills": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "missing_skills": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["category", "claim", "snippet"],
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": ["skill", "semantic", "experience", "education"]
+          },
+          "claim": { "type": "string", "minLength": 1 },
+          "snippet": { "type": "string", "minLength": 1 },
+          "section": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": ["new", "reviewed", "shortlisted", "rejected"],
+      "default": "new"
+    },
+    "is_mock": {
+      "type": "boolean",
+      "default": false
+    }
+  }
+}

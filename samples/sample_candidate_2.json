@@ -1,0 +1,56 @@
+{
+  "schema_version": "0.1",
+  "candidate_id": "c_002",
+  "contact": {
+    "name": "Meera Nair",
+    "email": "meera.nair@example.com",
+    "location": "Bengaluru, India"
+  },
+  "skills": [
+    {
+      "name": "PostgreSQL",
+      "found_as": "Postgres",
+      "section": "skills"
+    },
+    {
+      "name": "SQL",
+      "found_as": "SQL",
+      "section": "experience"
+    },
+    {
+      "name": "Docker",
+      "found_as": "Docker",
+      "section": "skills"
+    },
+    {
+      "name": "React",
+      "found_as": "ReactJS",
+      "section": "projects"
+    }
+  ],
+  "experience": [
+    {
+      "title": "Junior Data Analyst",
+      "company": "Northstar Analytics Demo",
+      "start_date": "2024-06",
+      "end_date": "2025-12",
+      "duration_months": 18,
+      "description": "Designed SQL reporting queries and maintained Postgres analytics views."
+    }
+  ],
+  "education": [
+    {
+      "degree": "B.E.",
+      "field_of_study": "Information Technology",
+      "institution": "Demo Engineering College",
+      "graduation_year": 2024,
+      "grade": "8.9 CGPA"
+    }
+  ],
+  "total_experience_months": 18,
+  "sections": {
+    "skills": "SQL, Postgres, Docker, ReactJS",
+    "experience": "Junior Data Analyst at Northstar Analytics Demo (18 months)."
+  },
+  "warnings": []
+}

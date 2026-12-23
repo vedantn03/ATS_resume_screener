@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ats-platform.local/contracts/job.schema.json",
+  "title": "ParsedJob",
+  "description": "Shared job description representation consumed by the matching module (schema version 0.1).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["job_id", "title"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "0.1",
+      "default": "0.1"
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "required_skills": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "preferred_skills": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "min_experience_months": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "education": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "raw_text": {
+      "type": "string"
+    }
+  }
+}

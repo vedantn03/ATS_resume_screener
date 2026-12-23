@@ -1,0 +1,25 @@
+{
+  "schema_version": "0.1",
+  "job_id": "j_001",
+  "candidate_id": "c_001",
+  "rank": 1,
+  "overall_score": 66,
+  "scores": {
+    "skill": 50,
+    "semantic": 70,
+    "experience": null,
+    "education": 100
+  },
+  "matched_skills": ["Python"],
+  "missing_skills": ["SQL"],
+  "evidence": [
+    {
+      "category": "skill",
+      "claim": "Candidate lists Python as a skill.",
+      "snippet": "Python, FastAPI, JS, Git",
+      "section": "skills"
+    }
+  ],
+  "status": "new",
+  "is_mock": true
+}
