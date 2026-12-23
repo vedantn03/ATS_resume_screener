@@ -2,13 +2,23 @@ const fileInput = document.querySelector('#file-input');
 const dropzone = document.querySelector('#dropzone');
 const extractButton = document.querySelector('#extract-button');
 const outputText = document.querySelector('#output-text');
-const acceptedTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/tiff'];
+const acceptedTypes = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+];
 const maxFileSize = 15 * 1024 * 1024;
 // Set window.ATS_API_URL before app.js to use a different backend URL.
 const atsApiUrl = window.ATS_API_URL || '/api/analyze';
+const apiBaseUrl = atsApiUrl.replace(/\/analyze\/?$/, '');
 let selectedFile = null;
 let workerPromise = null;
 let toastTimer;
+let isExtracting = false;
+let lastAnalyzedCandidate = null;
+let savedCandidateId = null;
 
 if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
@@ -24,13 +34,20 @@ extractButton.addEventListener('click', extractText);
 document.querySelector('#copy-button').addEventListener('click', copyText);
 document.querySelector('#download-button').addEventListener('click', downloadText);
 document.querySelector('#send-button').addEventListener('click', sendToAts);
-document.querySelector('.help-button').addEventListener('click', () => showToast('OCR runs in your browser. Your resume is never uploaded.'));
-outputText.addEventListener('input', updateWordCount);
+document.querySelector('#save-button').addEventListener('click', saveCandidate);
+document.querySelector('.help-button').addEventListener('click', () => showToast('Images & scanned PDFs use browser OCR. DOCX & text PDFs use /api/extract; analysis sends text to /api/analyze.'));
+outputText.addEventListener('input', () => {
+  updateWordCount();
+  lastAnalyzedCandidate = null;
+  savedCandidateId = null;
+  document.querySelector('#save-button').classList.add('hidden');
+});
 
 function selectFile(file) {
+  if (isExtracting) return showToast('Please wait for the current extraction to finish.');
   const error = document.querySelector('#error-message');
   error.classList.add('hidden');
-  if (!acceptedTypes.includes(file.type) && !/\.(pdf|png|jpe?g|webp|tiff?)$/i.test(file.name)) return showError('Choose a PDF, PNG, JPG, TIFF, or WEBP file.');
+  if (!acceptedTypes.includes(file.type) && !/\.(pdf|docx|png|jpe?g|webp)$/i.test(file.name)) return showError('Choose a PDF, DOCX, PNG, JPG, or WEBP file.');
   if (file.size > maxFileSize) return showError('This file is larger than 15 MB. Choose a smaller file.');
   selectedFile = file;
   document.querySelector('#file-name').textContent = file.name;
@@ -50,35 +67,84 @@ function selectFile(file) {
 }
 
 function clearFile() {
+  if (isExtracting) return;
   selectedFile = null;
   fileInput.value = '';
+  lastAnalyzedCandidate = null;
+  savedCandidateId = null;
+  outputText.value = '';
+  updateWordCount();
   document.querySelector('#file-card').classList.add('hidden');
   document.querySelector('#error-message').classList.add('hidden');
+  outputText.classList.add('hidden');
+  document.querySelector('#result-footer').classList.add('hidden');
+  document.querySelector('#save-button').classList.add('hidden');
+  document.querySelector('#analysis-area').classList.add('hidden');
+  document.querySelector('#empty-result').classList.remove('hidden');
+  document.querySelector('#result-state').className = 'result-state';
+  document.querySelector('#result-state').innerHTML = '<span></span> Waiting';
   extractButton.disabled = true;
   dropzone.classList.remove('has-file');
 }
 
+async function extractViaBackend(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await fetch(`${apiBaseUrl}/extract`, { method: 'POST', body: formData });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const err = new Error(payload.error || `Backend returned HTTP ${response.status}.`);
+    err.code = payload.code;
+    throw err;
+  }
+  return payload.resumeText || '';
+}
+
 async function extractText() {
-  if (!selectedFile) return;
+  if (!selectedFile || isExtracting) return;
   setBusy(true);
+  lastAnalyzedCandidate = null;
+  savedCandidateId = null;
+  document.querySelector('#save-button').classList.add('hidden');
   document.querySelector('#empty-result').classList.add('hidden');
   document.querySelector('#progress-area').classList.remove('hidden');
   document.querySelector('#result-footer').classList.add('hidden');
   outputText.classList.add('hidden');
   document.querySelector('#result-state').className = 'result-state';
   document.querySelector('#result-state').innerHTML = '<span></span> Working';
-  setProgress(2, 'Preparing your file…', 'Loading OCR engine. The first run may take a moment.');
+  setProgress(2, 'Preparing your file…', 'Checking document format.');
   try {
-    if (!window.Tesseract) throw new Error('The OCR engine could not load. Check your internet connection and try again.');
-    const worker = await getWorker();
-    const pages = await getPageImages(selectedFile);
-    const results = [];
-    for (let index = 0; index < pages.length; index++) {
-      setProgress(5 + Math.round(index / pages.length * 90), pages.length > 1 ? `Reading page ${index + 1} of ${pages.length}…` : 'Reading your resume…', 'OCR is recognizing text in your document.');
-      const result = await worker.recognize(pages[index], {}, { text: true });
-      if (result.data.text.trim()) results.push(result.data.text.trim());
+    const lowerName = selectedFile.name.toLowerCase();
+    const isDocx = selectedFile.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || lowerName.endsWith('.docx');
+    const isPdf = selectedFile.type === 'application/pdf' || lowerName.endsWith('.pdf');
+    let text = '';
+
+    if (isDocx) {
+      setProgress(35, 'Extracting DOCX text…', 'Sending document to backend extractor.');
+      text = await extractViaBackend(selectedFile);
+    } else if (isPdf) {
+      setProgress(20, 'Checking PDF text…', 'Trying fast backend text extraction.');
+      try {
+        text = await extractViaBackend(selectedFile);
+      } catch (err) {
+        if (err.code && err.code !== 'NO_EXTRACTABLE_TEXT') throw err;
+        // Scanned PDF or backend unavailable: fall back to browser-side PDF.js + Tesseract.js OCR.
+      }
     }
-    const text = results.join('\n\n');
+
+    if (!text) {
+      if (!window.Tesseract) throw new Error('The OCR engine could not load. Check your internet connection and try again.');
+      const worker = await getWorker();
+      const pages = await getPageImages(selectedFile);
+      const results = [];
+      for (let index = 0; index < pages.length; index++) {
+        setProgress(5 + Math.round(index / pages.length * 90), pages.length > 1 ? `Reading page ${index + 1} of ${pages.length}…` : 'Reading your resume…', 'OCR is recognizing text in your document.');
+        const result = await worker.recognize(pages[index], {}, { text: true });
+        if (result.data.text.trim()) results.push(result.data.text.trim());
+      }
+      text = results.join('\n\n');
+    }
+
     if (!text) throw new Error('No text was found. Try a clearer image or a higher quality scan.');
     outputText.value = text;
     updateWordCount();
@@ -130,7 +196,7 @@ function setProgress(percent, label, detail) {
   document.querySelector('#progress-label').textContent = label;
   document.querySelector('#progress-detail').textContent = detail;
 }
-function setBusy(busy) { extractButton.disabled = busy || !selectedFile; extractButton.querySelector('.button-label').textContent = busy ? 'Extracting…' : 'Extract text'; }
+function setBusy(busy) { isExtracting = busy; extractButton.disabled = busy || !selectedFile; extractButton.querySelector('.button-label').textContent = busy ? 'Extracting…' : 'Extract text'; }
 async function sendToAts() {
   const sendButton = document.querySelector('#send-button');
   const area = document.querySelector('#analysis-area');
@@ -162,6 +228,14 @@ async function sendToAts() {
     status.textContent = 'ATS response';
     indicator.textContent = 'Received';
     result.textContent = typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
+    if (payload && typeof payload === 'object' && payload.candidate_id) {
+      lastAnalyzedCandidate = payload;
+      savedCandidateId = null;
+      const saveBtn = document.querySelector('#save-button');
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save candidate';
+      saveBtn.classList.remove('hidden');
+    }
   } catch (error) {
     area.classList.add('failed');
     status.textContent = 'Could not reach the ATS backend';
@@ -170,6 +244,31 @@ async function sendToAts() {
   } finally {
     sendButton.disabled = false;
     sendButton.querySelector('.button-arrow').textContent = '→';
+  }
+}
+
+async function saveCandidate() {
+  if (!lastAnalyzedCandidate || savedCandidateId) return;
+  const saveBtn = document.querySelector('#save-button');
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'Saving…';
+  try {
+    const response = await fetch(`${apiBaseUrl}/candidates`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(lastAnalyzedCandidate),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload.error || `Backend returned HTTP ${response.status}.`);
+    }
+    savedCandidateId = payload.candidate_id;
+    saveBtn.textContent = `Saved (${savedCandidateId})`;
+    showToast('Candidate saved to database');
+  } catch (error) {
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Save candidate';
+    showToast(error.message || 'Could not save candidate.');
   }
 }
 function showError(message) { const error = document.querySelector('#error-message'); error.textContent = message; error.classList.remove('hidden'); }
