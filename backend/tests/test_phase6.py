@@ -105,6 +105,8 @@ def _create_candidate(client: TestClient, name: str, skills: list[str]) -> dict:
 
 
 def test_matching_ranks_deterministically_persists_and_labels_mock(client: TestClient) -> None:
+    from backend.app.config import settings
+
     schema = json.loads(
         (REPO_ROOT / "contracts" / "match_result.schema.json").read_text(encoding="utf-8")
     )
@@ -117,28 +119,29 @@ def test_matching_ranks_deterministically_persists_and_labels_mock(client: TestC
     assert pre.status_code == 200
     assert pre.json() == []
 
-    # Run matching twice to verify determinism & atomic replacement (no duplicates).
-    run1 = client.post(f"/api/jobs/{job['job_id']}/match")
-    assert run1.status_code == 200
-    results1 = run1.json()
-    assert len(results1) == 2
+    # Run explicitly in mock mode to verify deterministic mock matcher & is_mock=True.
+    with patch.object(settings, "matcher_backend", "mock"):
+        run1 = client.post(f"/api/jobs/{job['job_id']}/match")
+        assert run1.status_code == 200
+        results1 = run1.json()
+        assert len(results1) == 2
 
-    for item in results1:
-        jsonschema.validate(instance=item, schema=schema)
-        MatchResult.model_validate(item)
-        assert item["is_mock"] is True
+        for item in results1:
+            jsonschema.validate(instance=item, schema=schema)
+            MatchResult.model_validate(item)
+            assert item["is_mock"] is True
 
-    # Beta (3/3 skills) must rank #1 ahead of Alpha (1/3 skills).
-    assert results1[0]["candidate_id"] == c2["candidate_id"]
-    assert results1[0]["rank"] == 1
-    assert results1[0]["overall_score"] == 100.0
-    assert results1[1]["candidate_id"] == c1["candidate_id"]
-    assert results1[1]["rank"] == 2
-    assert results1[1]["missing_skills"] == ["SQL", "Docker"]
+        # Beta (3/3 skills) must rank #1 ahead of Alpha (1/3 skills).
+        assert results1[0]["candidate_id"] == c2["candidate_id"]
+        assert results1[0]["rank"] == 1
+        assert results1[0]["overall_score"] == 100.0
+        assert results1[1]["candidate_id"] == c1["candidate_id"]
+        assert results1[1]["rank"] == 2
+        assert results1[1]["missing_skills"] == ["SQL", "Docker"]
 
-    run2 = client.post(f"/api/jobs/{job['job_id']}/match")
-    assert run2.status_code == 200
-    assert run2.json() == results1
+        run2 = client.post(f"/api/jobs/{job['job_id']}/match")
+        assert run2.status_code == 200
+        assert run2.json() == results1
 
     stored = client.get(f"/api/jobs/{job['job_id']}/results")
     assert stored.status_code == 200

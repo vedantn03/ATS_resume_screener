@@ -9,8 +9,7 @@ from ..repositories.match_repository import MatchRepository
 from ..schemas.match import MatchEvidence, MatchResult, MatchScores
 from .candidate_service import CandidateService
 from .job_service import JobService
-from .matching_adapter import MatcherFn, run_matcher
-from .mock_matcher import mock_match
+from .matching_adapter import MatcherFn, get_configured_matcher, run_matcher
 
 
 def _to_schema(record: MatchResultRecord) -> MatchResult:
@@ -47,9 +46,9 @@ def _to_record(result: MatchResult) -> MatchResultRecord:
 class MatchingService:
     """Orchestrates matching runs and result retrieval for stored jobs."""
 
-    def __init__(self, db: Session, matcher: MatcherFn = mock_match) -> None:
+    def __init__(self, db: Session, matcher: MatcherFn | None = None) -> None:
         self._db = db
-        self._matcher = matcher
+        self._matcher = matcher or get_configured_matcher()
         self._jobs = JobService(db)
         self._candidates = CandidateService(db)
         self._repo = MatchRepository(db)
